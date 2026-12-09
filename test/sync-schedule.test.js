@@ -136,9 +136,10 @@ describe('When a synchronisation runs: the periodic schedule', () => {
   test('a hidden document stops the schedule; visible again, the next PUT comes 10 500 ms later', async () => {
     const t0 = await afterOneSync()
     lib.syncChanges.start()
+    expect(await until(t0, 10500)).toEqual(['PUT', 'GET'])
     await advance(5000)
     setHidden(true)
-    expect(await until(t0, 405000)).toEqual([])
+    expect(await until(t0, 415500)).toEqual([])
     const t1 = Date.now()
     setHidden(false)
     expect(await until(t1, 10499)).toEqual([])
