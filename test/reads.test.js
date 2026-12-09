@@ -128,7 +128,7 @@ describe('Reading the stores: tags, app and user info', () => {
   test('getTag and hasTag ignore the letter case and removed tags', () => {
     const store = load().userTagsStore
     expect(store.getTag('ALPHA')).toEqual({ tagName: 'Alpha', tagUserNote: 'first' })
-    expect(store.hasTag('t1')).toBe(true)
+    expect(store.hasTag('aLPHA')).toBe(true)
     expect(store.getTag('gone')).toBeUndefined()
     expect(store.hasTag('Gone')).toBe(false)
     expect(store.getTag('none')).toBeUndefined()
