@@ -56,8 +56,9 @@ describe('The browser identity and the storage layout', () => {
   })
 
   test('a userInfo key that is not JSON makes loading throw', () => {
-    expect(() => loadBundle({ storage: [['ethpuuid', '"u1"'], ['u1.userInfo', 'notjson']] }))
-      .toThrow(new TypeError("Cannot create property 'dateCreated' on string 'notjson'"))
+    const load = () => loadBundle({ storage: [['ethpuuid', '"u1"'], ['u1.userInfo', 'notjson']] })
+    expect(load).toThrow(TypeError)
+    expect(load).toThrow("Cannot create property 'dateCreated' on string 'notjson'")
   })
 
   test('switch keeps the old namespace, reset clears it, clear empties the current one', () => {
