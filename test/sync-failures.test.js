@@ -77,7 +77,9 @@ describe('Failures of a synchronisation: the user call and the GET', () => {
 
 describe('Failures of a synchronisation: the POST', () => {
   test("POST 500 after an empty GET: marks kept, the GET's lastSyncedAt, the next POST sends the item again", async () => {
-    const { lib, requests, syncEvents } = await load([put(), get(7), status(500)])
+    // The second synchronisation's GET answers 7 as well, so it does not take
+    // the branch that marks every item dirty (a lower lastSyncedAt).
+    const { lib, requests, syncEvents } = await load([put(), get(7), status(500), put(), get(7)])
     lib.actions.boundAddAddressTag('0x1', 'A')
     expect(await run(lib)).toEqual({ rejected: undefined })
     expect(methods(requests)).toEqual(['PUT', 'GET', 'POST'])
