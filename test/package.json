@@ -1,0 +1,13 @@
+{
+  "name": "tags-store-tests",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Characterization tests of the committed lib/index.js bundle",
+  "scripts": {
+    "test": "jest"
+  },
+  "devDependencies": {
+    "jest": "30.5.2",
+    "jest-environment-jsdom": "30.5.2"
+  }
+}
