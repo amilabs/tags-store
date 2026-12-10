@@ -1584,10 +1584,10 @@ update-browserslist-db@^1.4.0:
     escalade "^3.2.0"
     picocolors "^1.1.1"
 
-uuid@7.0.2:
-  version "7.0.2"
-  resolved "http://verdaccio.amilabs.net/uuid/-/uuid-7.0.2.tgz"
-  integrity sha512-vy9V/+pKG+5ZTYKf+VcphF5Oc6EFiu3W8Nv3P3zIh0EqVI80ZxOzuPfe9EHjkFNvf8+xuTHVeei4Drydlx4zjw==
+uuid@11.1.1:
+  version "11.1.1"
+  resolved "http://verdaccio.amilabs.net/uuid/-/uuid-11.1.1.tgz"
+  integrity sha512-vIYxrBCC/N/K+Js3qSN88go7kIfNPssr/hHCesKCQNAjmgvYS2oqr69kIufEG+O4+PfezOH4EbIeHCfFov8ZgQ==
 
 whatwg-fetch@>=0.10.0:
   version "3.0.0"
