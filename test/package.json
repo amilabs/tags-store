@@ -9,5 +9,9 @@
   "devDependencies": {
     "jest": "30.5.2",
     "jest-environment-jsdom": "30.5.2"
+  },
+  "overrides": {
+    "glob": "^15.0.3",
+    "minimatch": "^11.0.12"
   }
 }
