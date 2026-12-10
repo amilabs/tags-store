@@ -63,7 +63,7 @@ describe('Start-up and other tabs: initDatabase', () => {
   test('mergeWithCurrent with a failing synchronisation never settles', async () => {
     // The failed synchronisation's rejection is not handled inside the bundle
     // (as-is). Node reports it on the runner's own process object, which the
-    // test environment's `process` is not; it is captured there so that it
+    // test environment's `process` is not; it is ignored there so that it
     // does not fail the case, and the runner's listeners are put back after.
     const outer = name => new (require('vm').Script)(name).runInThisContext()
     const nodeProcess = outer('process')
