@@ -1,8 +1,8 @@
 import commonjs from '@rollup/plugin-commonjs'
 import resolve from '@rollup/plugin-node-resolve'
 import analyze from 'rollup-plugin-analyzer'
-import babel from 'rollup-plugin-babel'
-import { terser } from 'rollup-plugin-terser'
+import babel from '@rollup/plugin-babel'
+import terser from '@rollup/plugin-terser'
 import pkg from './package.json'
 
 const extensions = ['.js']
@@ -14,7 +14,7 @@ export default {
   plugins: [
     resolve({ extensions, browser: true, preferBuiltins: true }),
     commonjs({ exclude: 'src/**' }),
-    babel({ extensions, exclude: 'node_modules/**' }),
+    babel({ extensions, babelHelpers: 'bundled', babelrc: false, configFile: './.babelrc' }),
     terser(),
     analyze({ limit: 5 }),
   ],
