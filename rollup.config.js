@@ -22,6 +22,7 @@ export default {
     {
       file: pkg.module,
       format: 'cjs',
+      esModule: true,
       sourcemap: false,
     }
   ],
