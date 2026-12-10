@@ -17,10 +17,15 @@ describe('The exported dispatcher serves other stores', () => {
   test('isDispatching() is true inside the callback and false after the dispatch', () => {
     const { lib } = loadBundle()
     const seen = []
-    const token = lib.dispatcher.register(() => seen.push(lib.dispatcher.isDispatching()))
+    const token = lib.dispatcher.register((payload) => seen.push([payload.type, lib.dispatcher.isDispatching()]))
+    lib.actions.boundClearDatabase()
+    const afterClear = lib.dispatcher.isDispatching()
     lib.dispatcher.dispatch({ type: 'update_entities_info' })
     lib.dispatcher.unregister(token)
-    expect(seen).toEqual([true])
+    expect(seen).toContainEqual(['clear_database', true])
+    expect(seen.every(([, dispatching]) => dispatching)).toBe(true)
+    expect(seen).toContainEqual(['update_entities_info', true])
+    expect(afterClear).toBe(false)
     expect(lib.dispatcher.isDispatching()).toBe(false)
   })
 
@@ -39,6 +44,7 @@ describe('The exported dispatcher serves other stores', () => {
     const { lib } = loadBundle()
     const types = []
     const token = lib.dispatcher.register((payload) => types.push(payload.type))
+    expect(typeof token).toBe('string')
     lib.dispatcher.unregister(token)
     lib.dispatcher.dispatch({ type: 'update_entities_info' })
     lib.actions.boundClearDatabase()
