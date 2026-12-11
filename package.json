@@ -1,6 +1,10 @@
 {
   "name": "@amilabs/tags-store",
   "version": "1.5.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/amilabs/tags-store.git"
+  },
   "author": "Anton Tursenev <anton@rikishi.info>",
   "license": "MIT",
   "main": "lib/index.js",
