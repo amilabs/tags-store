@@ -29,7 +29,7 @@ class UserInfoStore extends ReduceStore {
   }
 
   getInitialState () {
-    const state = localStore.store(this.key) || INITIAL_STATE
+    const state = localStore.read(this.key) || INITIAL_STATE
     if (!state.dateCreated) {
       state.dateCreated = Date.now()
     }

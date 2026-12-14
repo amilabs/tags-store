@@ -81,7 +81,8 @@ class UserAddressesStore extends ReduceStore {
   }
 
   getInitialState () {
-    return localStore.store(this.key) || INITIAL_STATE
+    const state = localStore.read(this.key)
+    return (state?.items && typeof state.items === 'object' && !Array.isArray(state.items)) ? state : INITIAL_STATE
   }
 
   getStoreState () {

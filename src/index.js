@@ -150,7 +150,7 @@ function bindStorage () {
     clearTimeout(lazy)
     lazy = setTimeout(() => {
       if (
-        appStore.getLastSyncedAt() < (localStore.store('app')?.lastSyncedAt ?? 1) ||
+        appStore.getLastSyncedAt() < (localStore.read('app')?.lastSyncedAt ?? 1) ||
         document.visibilityState !== 'visible'
       ) {
         actions.boundResetFromStore()

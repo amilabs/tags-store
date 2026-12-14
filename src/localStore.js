@@ -12,6 +12,12 @@ class LocalStore {
     return this._store(...args)
   }
 
+  // A stored value, only when it is a plain object; otherwise undefined.
+  read (key) {
+    const value = this._store(key)
+    return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : undefined
+  }
+
   userId () {
     return this._store.namespace()
   }
