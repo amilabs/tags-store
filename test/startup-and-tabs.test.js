@@ -88,7 +88,7 @@ describe('Start-up and other tabs: initDatabase', () => {
       await jest.advanceTimersByTimeAsync(10000)
       await settle()
       await new Promise(resolve => outer('setImmediate')(resolve))
-      expect(unhandled).toEqual([])
+      expect(unhandled).toStrictEqual([])
       expect(settled).toEqual([['rejected', expect.any(Error)]])
       expect(settled[0][1].message).toBe('Remote sync error')
       expect(requests.map(request => request.method)).toEqual(['PUT'])
