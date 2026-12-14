@@ -134,6 +134,35 @@ describe('The requests of a synchronisation: a sent item the answer cannot confi
       await settle()
     }
     expect(methods(requests)).toEqual(['PUT', 'GET', 'POST'])
+
+    // It is sent again by the next synchronisation.
+    await lib.syncChangesQueue()
+    expect(methods(requests)).toEqual(['PUT', 'GET', 'POST', 'PUT', 'GET', 'POST'])
+    expect(JSON.parse(requests[5].options.body).userTag.insert).toEqual([{ tagName: 'X' }])
+  })
+
+  test('with such a tag present, an edit made while the POST is in flight gets exactly one more synchronisation', async () => {
+    const tag = { tagName: 'X', dirty: 1, removed: false }
+    const delayed = () => new Promise(resolve => {
+      setTimeout(() => resolve(answer({ lastSyncedAt: 6, changes: {} })), 100)
+    })
+    const { lib, requests } = await load(syncOptions(), {
+      storage: [['ethpuuid', '"u1"'], ['u1.userTags', JSON.stringify({ items: { X: tag } })]],
+      service: [put(), get(6), delayed],
+    })
+    lib.syncChangesQueue()
+    await settle()
+    expect(methods(requests)).toEqual(['PUT', 'GET', 'POST'])
+    lib.actions.boundAddAddressTag('0x1', 'B')
+
+    for (let i = 0; i < 20; i++) {
+      await jest.advanceTimersByTimeAsync(100)
+      await settle()
+    }
+    expect(methods(requests)).toEqual(['PUT', 'GET', 'POST', 'PUT', 'GET', 'POST'])
+    const body = JSON.parse(requests[5].options.body)
+    expect(body.userTag.insert).toEqual(expect.arrayContaining([{ tagName: 'B' }]))
+    expect(body.userAddress.insert).toEqual([expect.objectContaining({ address: '0x1', addressTags: ['B'] })])
   })
 })
 
