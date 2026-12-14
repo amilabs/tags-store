@@ -1,6 +1,6 @@
 'use strict'
 
-const { loadBundle } = require('./helpers/bundle')
+const { loadBundle, syncOptions } = require('./helpers/bundle')
 
 // An address that came from the service: no dirty mark, not removed.
 function withSynced (items) {
@@ -105,11 +105,25 @@ describe('Local edits and their dirty marks: addresses', () => {
     expect(lib.userAddressesStore.getAddressWatch('0x3').isWatchingDisabled).toBe(false)
   })
 
-  test('validateValue does not look at watchingChannels (as-is)', () => {
+  test('validateValue disables watching when watchingChannels is empty', () => {
     const { lib } = loadBundle()
     lib.actions.boundReplaceAddressWatch('0x1', { watching: ['in'], watchingChannels: [] })
     const [exported] = lib.exportStoreToJSON().userAddresses.items
-    expect(exported).toMatchObject({ address: '0x1', isWatchingDisabled: false, watching: ['in'], watchingChannels: [] })
+    expect(exported).toMatchObject({ address: '0x1', isWatchingDisabled: true, watching: ['in'], watchingChannels: [] })
+  })
+
+  test('an address watched with no channel is sent disabled', async () => {
+    jest.useFakeTimers({ now: 1000 })
+    try {
+      const { lib, requests } = loadBundle()
+      await lib.initDatabase(null, syncOptions())
+      lib.actions.boundReplaceAddressWatch('0x5', { isWatchingDisabled: false, watching: ['in'], watchingChannels: [] })
+      await lib.syncChangesQueue()
+      const post = requests.find(request => request.method === 'POST')
+      expect(JSON.parse(post.options.body).userAddress.insert[0].isWatchingDisabled).toBe(true)
+    } finally {
+      jest.useRealTimers()
+    }
   })
 
   test('isWatching needs both lists, watching enabled and notification channels', () => {

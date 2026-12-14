@@ -60,7 +60,7 @@ class UserAddressesStore extends ReduceStore {
     const watching = Array.isArray(item.watching) ? item.watching : []
     const watchingChannels = Array.isArray(item.watchingChannels) ? item.watchingChannels : []
 
-    if (isEmpty(watching) || isEmpty(watching)) {
+    if (isEmpty(watching) || isEmpty(watchingChannels)) {
       isWatchingDisabled = true
     }
 
