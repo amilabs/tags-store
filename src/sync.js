@@ -211,14 +211,16 @@ function remoteSyncChanges (updateAfterConflict = true) {
                 return Promise.reject()
               }
 
-              return response.json()
-            })
-            .then(data => (data && Object.hasOwnProperty.call(data, 'lastSyncedAt') ? data : Promise.reject()))
-            .then(({ lastSyncedAt, changes }) => {
-              lastSyncedAt = lastSyncedAt || 1
-              actions.boundSyncChanges(localChanges)
-              actions.boundSyncChanges(changes)
-              actions.boundUpdateLastSyncTime(lastSyncedAt)
+              // A repeat above settles the synchronisation itself; only a
+              // direct answer is checked and applied here.
+              return Promise.resolve(response.json())
+                .then(data => (data && Object.hasOwnProperty.call(data, 'lastSyncedAt') ? data : Promise.reject()))
+                .then(({ lastSyncedAt, changes }) => {
+                  lastSyncedAt = lastSyncedAt || 1
+                  actions.boundSyncChanges(localChanges)
+                  actions.boundSyncChanges(changes)
+                  actions.boundUpdateLastSyncTime(lastSyncedAt)
+                })
             })
         })
     })
