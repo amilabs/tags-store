@@ -1,7 +1,8 @@
 import ReduceStore from 'flux/lib/FluxReduceStore'
 import dispatcher from './dispatcher'
 import localStore from './localStore'
-import { isEmpty, isEqual, pick, omit, pickBy, mapValues, uniqBy, differenceBy, intersectionBy, validate } from './utils'
+import { isEmpty, isEqual, pick, omit, uniqBy, differenceBy, intersectionBy, validate } from './utils'
+import { changeLists } from './itemMap'
 import {
   ADD_TX_TAG,
   CLEAR_DATABASE,
@@ -167,24 +168,10 @@ class UserTxsStore extends ReduceStore {
   }
 
   getChanges () {
-    const state = this.getState()
-    const remove = Object.values(
-      mapValues(pickBy(state.items, item => item.removed), (item, txHash) => ({
-        txHash,
-      }))
-    )
-    const insert = Object.values(
-      mapValues(pickBy(state.items, item => (
-        item.dirty === 1 &&
-        !item.removed
-      )), item => this.validateValue(item))
-    )
-    const update = Object.values(
-      mapValues(pickBy(state.items, item => (
-        item.dirty === 2 &&
-        !item.removed
-      )), item => this.validateValue(item))
-    )
+    const { insert, update, remove } = changeLists(this.getState().items, {
+      entry: item => this.validateValue(item),
+      removal: (item, txHash) => ({ txHash }),
+    })
 
     if (isEmpty(remove) && isEmpty(insert) && isEmpty(update)) {
       return
