@@ -3,9 +3,11 @@ import dispatcher from './dispatcher'
 import localStore from './localStore'
 import { isEmpty, isEqual, pick, omit, uniqBy, differenceBy, intersectionBy, validate, compact } from './utils'
 import { changeLists } from './itemMap'
+import { confirmSent } from './confirmSent'
 import {
   ADD_ADDRESS_TAG,
   CLEAR_DATABASE,
+  CONFIRM_SENT_CHANGES,
   MARK_ALL_AS_DIRTY,
   MERGE_DATA,
   REMOVE_ADDRESS_TAG,
@@ -35,6 +37,7 @@ class UserAddressesStore extends ReduceStore {
     return {
       [ADD_ADDRESS_TAG]: this.handleAddAddressTag,
       [CLEAR_DATABASE]: this.handleClearDatabase,
+      [CONFIRM_SENT_CHANGES]: this.handleConfirmSentChanges,
       [MARK_ALL_AS_DIRTY]: this.handleMarkAllAsDirty,
       [MERGE_DATA]: this.handleMergeData,
       [REMOVE_ADDRESS_TAG]: this.handleRemoveAddressTag,
@@ -643,6 +646,14 @@ class UserAddressesStore extends ReduceStore {
 
     return state
   }
+
+  handleConfirmSentChanges = (state, action) => (!action.payload.changes?.userAddress ? state : {
+    ...state,
+    ...confirmSent(state, action.payload.sent?.userAddress, action.payload.changes.userAddress, {
+      keyOf: entry => this.createKey(entry.address),
+      confirmed: entry => ({ ...entry, createdTime: entry.clientCreatedTime || entry.createdTime, updatedTime: entry.clientUpdatedTime || entry.updatedTime }),
+    }),
+  })
 
   handleMarkAllAsDirty = (state) => {
     const items = {}

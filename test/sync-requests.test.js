@@ -117,44 +117,159 @@ describe('The requests of a synchronisation', () => {
 })
 
 describe('The requests of a synchronisation: an edit while the POST is in flight', () => {
-  async function inFlight (delay) {
+  // The first POST answers `delay` ms after it is sent; every other request
+  // gets the helper's default answer. `before` makes the change the first
+  // POST carries, `during` the edit made while it is in flight.
+  async function inFlight (delay, { storage = [], before, during }) {
     const delayed = () => new Promise(resolve => {
       setTimeout(() => resolve(answer({ lastSyncedAt: 6, changes: {} })), delay)
     })
-    // Every GET answers {lastSyncedAt: 6, changes: {}}: the helper's default.
-    const loaded = await load(syncOptions(), { storage: [['ethpuuid', '"u1"']], service: [put(), get(6), delayed] })
-    loaded.lib.actions.boundAddAddressTag('0x1', 'A')
+    const loaded = await load(syncOptions(), { storage: [['ethpuuid', '"u1"'], ...storage], service: [put(), get(6), delayed] })
+    before(loaded.lib)
     await jest.advanceTimersByTimeAsync(500)
     await settle()
     expect(methods(loaded.requests)).toEqual(['PUT', 'GET', 'POST'])
-    loaded.lib.actions.boundAddAddressTag('0x1', 'B')
+    during(loaded.lib)
     return loaded
   }
 
-  test('the POST answers 100 ms after the edit: the edit is lost and nothing follows', async () => {
-    const { lib, requests } = await inFlight(100)
-    await jest.advanceTimersByTimeAsync(1000)
-    await settle()
-    const item = lib.userAddressesStore.getState().items['0x1']
-    expect(item.addressTags).toEqual(['A'])
-    expect(item).not.toHaveProperty('dirty')
-    const stored = JSON.parse(localStorage.getItem('u1.userAddresses')).items['0x1']
-    expect(stored.addressTags).toEqual(['A'])
-    expect(stored).not.toHaveProperty('dirty')
-    expect(lib.userTagsStore.getState().items.b).toMatchObject({ tagName: 'B', dirty: 1 })
-    expect(requests).toHaveLength(3)
-  })
-
-  test('the POST answers 1 000 ms after the edit: one more synchronisation sends only tag B', async () => {
-    const { lib, requests } = await inFlight(1000)
-    for (let i = 0; i < 20; i++) {
+  async function steps (count = 20) {
+    for (let i = 0; i < count; i++) {
       await jest.advanceTimersByTimeAsync(100)
       await settle()
     }
+  }
+
+  async function toAnswer () {
+    await jest.advanceTimersByTimeAsync(100)
+    await settle()
+  }
+
+  const lastBody = requests => JSON.parse(requests[requests.length - 1].options.body)
+  const tagB = {
+    before: lib => lib.actions.boundAddAddressTag('0x1', 'A'),
+    during: lib => lib.actions.boundAddAddressTag('0x1', 'B'),
+  }
+  const synced = (address, tags) => ['u1.userAddresses', JSON.stringify({ items: { [address]: { address, addressTags: tags } } })]
+
+  function expectTagBSent (lib, requests) {
     expect(methods(requests)).toEqual(['PUT', 'GET', 'POST', 'PUT', 'GET', 'POST'])
+    const body = lastBody(requests)
+    expect(body.userTag.insert).toEqual([{ tagName: 'B' }])
+    expect(body.userAddress.update).toEqual([expect.objectContaining({ address: '0x1', addressTags: ['A', 'B'] })])
+    expect(body.userAddress.update).toHaveLength(1)
+  }
+
+  test('the POST answers 100 ms after the edit: the edit is kept and a second synchronisation sends it', async () => {
+    const { lib, requests } = await inFlight(100, tagB)
+    await toAnswer()
+    const item = lib.userAddressesStore.getState().items['0x1']
+    expect(item).toMatchObject({ addressTags: ['A', 'B'], dirty: 2 })
+    const stored = JSON.parse(localStorage.getItem('u1.userAddresses')).items['0x1']
+    expect(stored).toMatchObject({ addressTags: ['A', 'B'], dirty: 2 })
+    expect(lib.userTagsStore.getState().items.b).toMatchObject({ tagName: 'B', dirty: 1 })
+
+    await steps()
+    expectTagBSent(lib, requests)
+    expect(lib.userAddressesStore.getState().items['0x1']).not.toHaveProperty('dirty')
+    expect(lib.userTagsStore.getState().items.b).not.toHaveProperty('dirty')
+  })
+
+  test('the POST answers 1 000 ms after the edit: one more synchronisation sends tag B and the edited address', async () => {
+    const { lib, requests } = await inFlight(1000, tagB)
+    await steps()
+    expectTagBSent(lib, requests)
     expect(requests[4].url).toBe('https://tags.test/sync/U1/6')
-    expect(requests[5].options.body).toBe('{"userTag":{"update":[],"insert":[{"tagName":"B"}],"remove":[]}}')
-    expect(lib.userAddressesStore.getAddressTags('0x1')).toEqual(['A'])
+    expect(lib.userAddressesStore.getAddressTags('0x1')).toEqual(['A', 'B'])
+  })
+
+  test('a removal undone while the POST is in flight', async () => {
+    const { lib, requests } = await inFlight(100, {
+      storage: [synced('0x2', ['S'])],
+      before: lib => lib.actions.boundRemoveAddress('0x2'),
+      during: lib => lib.actions.boundAddAddressTag('0x2', 'C'),
+    })
+    expect(lastBody(requests).userAddress.remove).toEqual([{ address: '0x2' }])
+    await toAnswer()
+    expect(lib.userAddressesStore.getState().items['0x2']).toMatchObject({ addressTags: ['S', 'C'], dirty: 1 })
+
+    await steps()
+    expect(methods(requests)).toEqual(['PUT', 'GET', 'POST', 'PUT', 'GET', 'POST'])
+    expect(lastBody(requests).userAddress.insert).toEqual([expect.objectContaining({ address: '0x2', addressTags: ['S', 'C'] })])
+  })
+
+  test('an unsynced address removed while its insert is in flight', async () => {
+    const { lib, requests } = await inFlight(100, {
+      before: lib => lib.actions.boundAddAddressTag('0x3', 'D'),
+      during: lib => lib.actions.boundRemoveAddress('0x3'),
+    })
+    await toAnswer()
+    expect(lib.userAddressesStore.getState().items['0x3']).toMatchObject({ removed: true })
+
+    await steps()
+    expect(methods(requests)).toEqual(['PUT', 'GET', 'POST', 'PUT', 'GET', 'POST'])
+    expect(lastBody(requests).userAddress.remove).toEqual([{ address: '0x3' }])
+    expect(lib.userAddressesStore.getState().items).not.toHaveProperty('0x3')
+    expect(lib.userAddressesStore.getItems()).toEqual([expect.objectContaining({ address: '0x3', removed: true })])
+  })
+
+  test('a transaction note edited while its insert is in flight', async () => {
+    const { lib, requests } = await inFlight(100, {
+      before: lib => lib.actions.boundAddTxTag('0xT1', 'X'),
+      during: lib => lib.actions.boundReplaceTxNote('0xT1', 'n'),
+    })
+    await toAnswer()
+    expect(lib.userTxsStore.getState().items['0xt1']).toMatchObject({ txUserNote: 'n', dirty: 2 })
+
+    await steps()
+    expect(methods(requests)).toEqual(['PUT', 'GET', 'POST', 'PUT', 'GET', 'POST'])
+    expect(lastBody(requests).userTx.update).toEqual([expect.objectContaining({ txHash: '0xT1', txUserNote: 'n' })])
+    const item = lib.userTxsStore.getState().items['0xt1']
+    expect(item).not.toHaveProperty('dirty')
+    expect(item.txUserNote).toBe('n')
+  })
+
+  test('a synced address emptied while its update is in flight', async () => {
+    const { lib, requests } = await inFlight(100, {
+      storage: [synced('0x6', ['S'])],
+      before: lib => lib.actions.boundAddAddressTag('0x6', 'U'),
+      during: lib => lib.actions.boundRemoveAddress('0x6'),
+    })
+    expect(lastBody(requests).userAddress.update).toEqual([expect.objectContaining({ address: '0x6', addressTags: ['S', 'U'] })])
+    await toAnswer()
+    expect(lib.userAddressesStore.getState().items['0x6']).toMatchObject({ removed: true })
+
+    await steps()
+    expect(methods(requests)).toEqual(['PUT', 'GET', 'POST', 'PUT', 'GET', 'POST'])
+    expect(lastBody(requests).userAddress.remove).toEqual([{ address: '0x6' }])
+  })
+
+  test('a clear while an insert is in flight', async () => {
+    const { lib, requests } = await inFlight(100, {
+      before: lib => lib.actions.boundAddAddressTag('0x8', 'W'),
+      during: lib => lib.actions.boundClearDatabase(),
+    })
+    await toAnswer()
+    expect(lib.userAddressesStore.getState().items).toEqual({})
+    expect(lib.userTagsStore.getState().items).toEqual({})
+
+    await steps()
+    expect(methods(requests)).toEqual(['PUT', 'GET', 'POST'])
+  })
+
+  test('an import replacing the stores while a removal is in flight', async () => {
+    const { lib, requests } = await inFlight(100, {
+      storage: [synced('0x2', ['S']), ['u1.userTags', JSON.stringify({ items: {} })]],
+      before: lib => lib.actions.boundRemoveAddress('0x2'),
+      during: lib => lib.importStoreFromJSON({ userAddresses: { items: [] } }, false),
+    })
+    expect(lastBody(requests).userAddress.remove).toEqual([{ address: '0x2' }])
+    expect(lib.userAddressesStore.getState().items['0x2']).toMatchObject({ removed: true })
+    await toAnswer()
+    expect(lib.userAddressesStore.getState().items).not.toHaveProperty('0x2')
+
+    await steps()
+    expect(methods(requests)).toEqual(['PUT', 'GET', 'POST'])
   })
 })
 

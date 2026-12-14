@@ -3,9 +3,11 @@ import dispatcher from './dispatcher'
 import localStore from './localStore'
 import { isEmpty, isEqual, pick, omit, uniqBy, differenceBy, intersectionBy, validate } from './utils'
 import { changeLists } from './itemMap'
+import { confirmSent } from './confirmSent'
 import {
   ADD_TX_TAG,
   CLEAR_DATABASE,
+  CONFIRM_SENT_CHANGES,
   MARK_ALL_AS_DIRTY,
   MERGE_DATA,
   REMOVE_TX_TAG,
@@ -35,6 +37,7 @@ class UserTxsStore extends ReduceStore {
     return {
       [ADD_TX_TAG]: this.handleAddTxTag,
       [CLEAR_DATABASE]: this.handleClearDatabase,
+      [CONFIRM_SENT_CHANGES]: this.handleConfirmSentChanges,
       [MARK_ALL_AS_DIRTY]: this.handleMarkAllAsDirty,
       [MERGE_DATA]: this.handleMergeData,
       [REMOVE_TX_TAG]: this.handleRemoveTxTag,
@@ -602,6 +605,14 @@ class UserTxsStore extends ReduceStore {
         { ...state?.items, [key]: item },
     }
   }
+
+  handleConfirmSentChanges = (state, action) => (!action.payload.changes?.userTx ? state : {
+    ...state,
+    ...confirmSent(state, action.payload.sent?.userTx, action.payload.changes.userTx, {
+      keyOf: entry => this.createKey(entry.txHash),
+      confirmed: entry => ({ ...entry, createdTime: entry.clientCreatedTime || entry.createdTime, updatedTime: entry.clientUpdatedTime || entry.updatedTime }),
+    }),
+  })
 
   handleMarkAllAsDirty = (state) => {
     const items = {}

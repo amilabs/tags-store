@@ -3,6 +3,7 @@ import dispatcher from './dispatcher'
 export const ADD_ADDRESS_TAG = 'address_tag_add'
 export const ADD_TX_TAG = 'add_tx_tag'
 export const CLEAR_DATABASE = 'clear_database'
+export const CONFIRM_SENT_CHANGES = 'confirm_sent_changes'
 export const MARK_ALL_AS_DIRTY = 'mark_all_as_dirty'
 export const MERGE_DATA = 'merge_data'
 export const REMOVE_ADDRESS = 'address_remove'
@@ -147,6 +148,17 @@ export const syncChanges = (changes) => ({
 export const boundSyncChanges = (changes) => {
   dispatcher.dispatch(togglePushChanges(false))
   dispatcher.dispatch(syncChanges(changes))
+  dispatcher.dispatch(togglePushChanges(true))
+}
+
+export const confirmSentChanges = (changes, sent) => ({
+  type: CONFIRM_SENT_CHANGES,
+  payload: { changes, sent },
+})
+
+export const boundConfirmSentChanges = (changes, sent) => {
+  dispatcher.dispatch(togglePushChanges(false))
+  dispatcher.dispatch(confirmSentChanges(changes, sent))
   dispatcher.dispatch(togglePushChanges(true))
 }
 

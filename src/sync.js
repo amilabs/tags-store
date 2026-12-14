@@ -149,6 +149,14 @@ function remoteSyncChanges (updateAfterConflict = true) {
             return Promise.resolve()
           }
 
+          // The item maps the lists were taken from, to tell a sent item from
+          // one edited while the POST is in flight.
+          const sent = {
+            userTag: userTagsStore.getState().items,
+            userAddress: userAddressesStore.getState().items,
+            userTx: userTxsStore.getState().items,
+          }
+
           const body = JSON.stringify(cloneDeepWith(localChanges, (item) => {
             if (
               typeof item === 'object' &&
@@ -217,9 +225,12 @@ function remoteSyncChanges (updateAfterConflict = true) {
                 .then(data => (data && Object.hasOwnProperty.call(data, 'lastSyncedAt') ? data : Promise.reject()))
                 .then(({ lastSyncedAt, changes }) => {
                   lastSyncedAt = lastSyncedAt || 1
-                  actions.boundSyncChanges(localChanges)
+                  actions.boundConfirmSentChanges(localChanges, sent)
                   actions.boundSyncChanges(changes)
                   actions.boundUpdateLastSyncTime(lastSyncedAt)
+                  if (userTxsStore.getChanges() || userTagsStore.getChanges() || userAddressesStore.getChanges()) {
+                    syncChanges()
+                  }
                 })
             })
         })
