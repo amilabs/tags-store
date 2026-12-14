@@ -146,7 +146,7 @@ describe('Failures of a synchronisation: the POST', () => {
     const conflict = status(409, { info: { collection: 'userAddress', shouldNotExists: ['0xabc'] } })
     const { lib, requests, syncEvents } = await load([put(), get(), conflict, put(), get(), get(9)])
     lib.actions.boundAddAddressTag('0xAbC', 'T')
-    expect(await run(lib)).toEqual({ resolved: undefined })
+    expect(await run(lib)).toStrictEqual({ resolved: undefined })
     expect(methods(requests)).toEqual(['PUT', 'GET', 'POST', 'PUT', 'GET', 'POST'])
     expect(body(requests[5]).userAddress.update).toEqual([expect.objectContaining({ address: '0xAbC' })])
     expect(lib.appStore.getLastSyncedAt()).toBe(9)
@@ -162,7 +162,7 @@ describe('Failures of a synchronisation: the POST', () => {
     ]
     const { lib, requests, syncEvents } = await load([put(), get(6), status(412)], storage)
     lib.actions.boundAddAddressTag('0x1', 'A')
-    expect(await run(lib)).toEqual({ resolved: undefined })
+    expect(await run(lib)).toStrictEqual({ resolved: undefined })
     expect(methods(requests)).toEqual(['PUT', 'GET', 'POST', 'PUT', 'GET'])
     expect(requests[4].url).toBe('https://tags.test/sync/U1/1')
     expect(lib.userAddressesStore.getState().items).toEqual({})
