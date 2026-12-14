@@ -116,6 +116,27 @@ describe('The requests of a synchronisation', () => {
   })
 })
 
+describe('The requests of a synchronisation: a sent item the answer cannot confirm', () => {
+  // The tag is stored under "X" while its key from tagName is "x", so the
+  // confirmation finds no item for it and its mark stays. The POST already
+  // carried it, so no further synchronisation is scheduled for it.
+  test('a stored tag whose key differs from its name does not start a request loop', async () => {
+    const tag = { tagName: 'X', dirty: 1, removed: false }
+    const { lib, requests } = await load(syncOptions(), {
+      storage: [['ethpuuid', '"u1"'], ['u1.userTags', JSON.stringify({ items: { X: tag } })]],
+    })
+    await lib.syncChangesQueue()
+    expect(methods(requests)).toEqual(['PUT', 'GET', 'POST'])
+    expect(JSON.parse(requests[2].options.body).userTag.insert).toEqual([{ tagName: 'X' }])
+
+    for (let i = 0; i < 20; i++) {
+      await jest.advanceTimersByTimeAsync(100)
+      await settle()
+    }
+    expect(methods(requests)).toEqual(['PUT', 'GET', 'POST'])
+  })
+})
+
 describe('The requests of a synchronisation: an edit while the POST is in flight', () => {
   // The first POST answers `delay` ms after it is sent; every other request
   // gets the helper's default answer. `before` makes the change the first

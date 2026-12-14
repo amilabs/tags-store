@@ -53,3 +53,14 @@ export function changeLists (items, { entry, removal }) {
     remove: list(item => item.removed, removal),
   }
 }
+
+// True when `items` holds a marked item (to insert, update or remove) that is
+// not the very object at its key in `sentItems`: a change a POST taken from
+// `sentItems` did not carry.
+export function marksBeyond (items, sentItems) {
+  return itemsWhere(items, (item, key) => (
+    Boolean(item) &&
+    (item.removed || item.dirty === 1 || item.dirty === 2) &&
+    item !== ownItem(sentItems, key)
+  )).length > 0
+}

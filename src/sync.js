@@ -7,6 +7,7 @@ import userTxsStore from './UserTxsStore'
 import userTagsStore from './UserTagsStore'
 import userAddressesStore from './UserAddressesStore'
 import * as actions from './actions'
+import { marksBeyond } from './itemMap'
 
 const queue = new PQueue({
   concurrency: 1,
@@ -228,7 +229,15 @@ function remoteSyncChanges (updateAfterConflict = true) {
                   actions.boundConfirmSentChanges(localChanges, sent)
                   actions.boundSyncChanges(changes)
                   actions.boundUpdateLastSyncTime(lastSyncedAt)
-                  if (userTxsStore.getChanges() || userTagsStore.getChanges() || userAddressesStore.getChanges()) {
+                  // Only a change this POST did not carry schedules another
+                  // synchronisation: a sent item the answer could not confirm
+                  // waits for the next one, as before, instead of looping.
+                  const carriedNot = [
+                    [userTxsStore, sent.userTx],
+                    [userTagsStore, sent.userTag],
+                    [userAddressesStore, sent.userAddress],
+                  ].some(([store, items]) => store.getChanges() && marksBeyond(store.getState().items, items))
+                  if (carriedNot) {
                     syncChanges()
                   }
                 })
