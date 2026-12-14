@@ -31,8 +31,9 @@ export function withItems (items, entries) {
 
 export function withoutKeys (items, keys) {
   const out = {}
+  const dropped = new Set(keys)
   Object.keys(items || {})
-    .filter(key => keys.indexOf(key) === -1)
+    .filter(key => !dropped.has(key))
     .forEach(key => define(out, key, items[key]))
   return out
 }
