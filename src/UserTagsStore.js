@@ -59,8 +59,7 @@ class UserTagsStore extends ReduceStore {
   }
 
   getInitialState () {
-    const state = localStore.read(this.key)
-    return (state?.items && typeof state.items === 'object' && !Array.isArray(state.items)) ? state : INITIAL_STATE
+    return localStore.readItems(this.key) ?? INITIAL_STATE
   }
 
   getStoreState () {
@@ -312,7 +311,7 @@ class UserTagsStore extends ReduceStore {
   }
 
   handleUpdateDirtyStatus = (state, action) => {
-    let tags = action?.payload?.tags ?? []
+    const tags = action?.payload?.tags ?? []
     const from = action?.payload?.from
     const to = action?.payload?.to
 
@@ -320,12 +319,12 @@ class UserTagsStore extends ReduceStore {
       return state
     }
 
-    tags = tags.map(item => this.createKey(item))
+    const keys = new Set(tags.map(item => this.createKey(item)))
 
     return {
       ...state,
       items: withItems({}, allItems(state.items).map(([key, item]) => [key, (
-        item?.dirty === from && tags.indexOf(key) !== -1 ? { ...item, dirty: to } : item
+        item?.dirty === from && keys.has(key) ? { ...item, dirty: to } : item
       )])),
     }
   }

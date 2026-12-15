@@ -81,8 +81,7 @@ class UserAddressesStore extends ReduceStore {
   }
 
   getInitialState () {
-    const state = localStore.read(this.key)
-    return (state?.items && typeof state.items === 'object' && !Array.isArray(state.items)) ? state : INITIAL_STATE
+    return localStore.readItems(this.key) ?? INITIAL_STATE
   }
 
   getStoreState () {
@@ -672,7 +671,7 @@ class UserAddressesStore extends ReduceStore {
   }
 
   handleUpdateDirtyStatus = (state, action) => {
-    let addresses = action?.payload?.addresses ?? []
+    const addresses = action?.payload?.addresses ?? []
     const from = action?.payload?.from
     const to = action?.payload?.to
 
@@ -680,12 +679,12 @@ class UserAddressesStore extends ReduceStore {
       return state
     }
 
-    addresses = addresses.map(item => this.createKey(item))
+    const keys = new Set(addresses.map(item => this.createKey(item)))
 
     const items = {}
     for (const key in state.items) {
       const dirty = state.items[key]?.dirty
-      if (dirty === from && addresses.indexOf(key) !== -1) {
+      if (dirty === from && keys.has(key)) {
         items[key] = {
           ...state.items[key],
           dirty: to

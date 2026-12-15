@@ -18,6 +18,14 @@ class LocalStore {
     return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : undefined
   }
 
+  // A stored item store's state, only when its `items` is a plain object;
+  // otherwise undefined.
+  readItems (key) {
+    const state = this.read(key)
+    const items = state?.items
+    return items !== null && typeof items === 'object' && !Array.isArray(items) ? state : undefined
+  }
+
   userId () {
     return this._store.namespace()
   }

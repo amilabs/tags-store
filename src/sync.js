@@ -232,12 +232,12 @@ function remoteSyncChanges (updateAfterConflict = true) {
                   // Only a change this POST did not carry schedules another
                   // synchronisation: a sent item the answer could not confirm
                   // waits for the next one, as before, instead of looping.
-                  const carriedNot = [
+                  const changedWhileSending = [
                     [userTxsStore, sent.userTx],
                     [userTagsStore, sent.userTag],
                     [userAddressesStore, sent.userAddress],
                   ].some(([store, items]) => store.getChanges() && marksBeyond(store.getState().items, items))
-                  if (carriedNot) {
+                  if (changedWhileSending) {
                     syncChanges()
                   }
                 })
