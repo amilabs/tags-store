@@ -1,11 +1,14 @@
 import ReduceStore from 'flux/lib/FluxReduceStore'
 import localStore from './localStore'
 import dispatcher from './dispatcher'
-import { isEmpty, omit, pickBy, mapValues, differenceBy, intersectionBy, validate } from './utils'
+import { isEmpty, differenceBy, intersectionBy, validate } from './utils'
+import { ownItem, withItems, withoutKeys, itemsWhere, changeLists } from './itemMap'
+import { confirmSent } from './confirmSent'
 import {
   ADD_TX_TAG,
   ADD_ADDRESS_TAG,
   CLEAR_DATABASE,
+  CONFIRM_SENT_CHANGES,
   MARK_ALL_AS_DIRTY,
   MERGE_DATA,
   REPLACE_TX_TAGS_AND_NOTE,
@@ -21,6 +24,9 @@ const INITIAL_STATE = {
   items: {},
 }
 
+const allItems = items => itemsWhere(items, () => true)
+const list = value => (Array.isArray(value) ? value : [])
+
 class UserTagsStore extends ReduceStore {
 
   get key () {
@@ -32,6 +38,7 @@ class UserTagsStore extends ReduceStore {
       [ADD_TX_TAG]: this.handleAddAddressTag,
       [ADD_ADDRESS_TAG]: this.handleAddAddressTag,
       [CLEAR_DATABASE]: this.handleClearDatabase,
+      [CONFIRM_SENT_CHANGES]: this.handleConfirmSentChanges,
       [MARK_ALL_AS_DIRTY]: this.handleMarkAllAsDirty,
       [MERGE_DATA]: this.handleMergeData,
       [REPLACE_TX_TAGS_AND_NOTE]: this.handleReplaceAddressTagsAndNote,
@@ -52,7 +59,7 @@ class UserTagsStore extends ReduceStore {
   }
 
   getInitialState () {
-    return localStore.store(this.key) || INITIAL_STATE
+    return localStore.readItems(this.key) ?? INITIAL_STATE
   }
 
   getStoreState () {
@@ -96,43 +103,19 @@ class UserTagsStore extends ReduceStore {
   }
 
   getTag (key) {
-    key = this.createKey(key)
-    const state = this.getState()
-    const tag = state.items[key]
+    const tag = ownItem(this.getState().items, this.createKey(key))
     return (tag && !tag.removed) ? tag : undefined
   }
 
   hasTag (key) {
-    key = this.createKey(key)
-    const state = this.getState()
-    return Boolean(state.items[key] && !state.items[key].removed)
+    return Boolean(this.getTag(key))
   }
 
   getChanges (/* timestamp */) {
-    const state = this.getState()
-    const remove = Object.values(
-      mapValues(pickBy(state.items, item => item.removed), item => ({
-        tagName: item.tagName,
-      }))
-    )
-    const insert = Object.values(
-      mapValues(pickBy(state.items, item => (
-        item.dirty === 1 &&
-        !item.removed
-      )), item => ({
-        tagName: item.tagName,
-        tagUserNote: item.tagUserNote,
-      }))
-    )
-    const update = Object.values(
-      mapValues(pickBy(state.items, item => (
-        item.dirty === 2 &&
-        !item.removed
-      )), item => ({
-        tagName: item.tagName,
-        tagUserNote: item.tagUserNote,
-      }))
-    )
+    const { insert, update, remove } = changeLists(this.getState().items, {
+      entry: item => ({ tagName: item.tagName, tagUserNote: item.tagUserNote }),
+      removal: item => ({ tagName: item.tagName }),
+    })
 
     if (isEmpty(remove) && isEmpty(insert) && isEmpty(update)) {
       return
@@ -163,28 +146,22 @@ class UserTagsStore extends ReduceStore {
       return state
     }
 
-    let items = data.reduce((out, item) => {
+    let items = withItems({}, data.map(item => {
       const key = this.createKey(item.tagName)
-      out[key] = {
+      return [key, {
         tagName: item.tagName,
         tagUserNote: item.tagUserNote,
-        dirty: state?.items?.[key] ? 2 : 1,
-      }
-      return out
-    }, {})
+        dirty: ownItem(state?.items, key) ? 2 : 1,
+      }]
+    }))
 
     if (this.descriptor) {
-      items = Object.values(items)
-        .filter(item => validate(item, this.descriptor))
-        .reduce((out, item) => {
-          out[this.createKey(item.tagName)] = item
-          return out
-        }, {})
+      items = withItems({}, itemsWhere(items, item => validate(item, this.descriptor)))
     }
 
     return {
       ...state,
-      items: { ...state?.items, ...items },
+      items: withItems(state?.items, allItems(items)),
     }
   }
 
@@ -203,37 +180,18 @@ class UserTagsStore extends ReduceStore {
     const created = differenceBy(data, prevData, item => this.createKey(item.tagName))
     const removed = differenceBy(prevData, data, item => this.createKey(item.tagName))
     const updated = intersectionBy(data, prevData, item => this.createKey(item.tagName))
-    const create = item => ({
+    const create = (item, mark) => [this.createKey(item.tagName), {
       tagName: item.tagName,
       tagUserNote: item.tagUserNote,
-    })
+      ...mark,
+    }]
 
     return {
-      items: {
-        ...(created.reduce((out, item) => {
-          out[this.createKey(item.tagName)] = {
-            ...create(item),
-            dirty: 1,
-          }
-          return out
-        }, {})),
-
-        ...(updated.reduce((out, item) => {
-          out[this.createKey(item.tagName)] = {
-            ...create(item),
-            dirty: 2,
-          }
-          return out
-        }, {})),
-
-        ...(removed.reduce((out, item) => {
-          out[this.createKey(item.tagName)] = {
-            ...create(item),
-            removed: true,
-          }
-          return out
-        }, {})),
-      },
+      items: withItems({}, [].concat(
+        created.map(item => create(item, { dirty: 1 })),
+        updated.map(item => create(item, { dirty: 2 })),
+        removed.map(item => create(item, { removed: true })),
+      )),
     }
   }
 
@@ -256,20 +214,17 @@ class UserTagsStore extends ReduceStore {
   handleAddAddressTag = (state, action) => {
     const tagName = action.payload.tag
     const key = this.createKey(tagName)
-    let prevData = state?.items?.[key]
+    let prevData = ownItem(state?.items, key)
     prevData = prevData && !prevData.removed ? prevData : undefined
 
     return {
       ...state,
-      items: {
-        ...state?.items,
-        [key]: {
-          tagName,
-          tagUserNote: undefined,
-          dirty: prevData ? (prevData.dirty || 2) : 1,
-          removed: false,
-        },
-      },
+      items: withItems(state?.items, [[key, {
+        tagName,
+        tagUserNote: undefined,
+        dirty: prevData ? (prevData.dirty || 2) : 1,
+        removed: false,
+      }]]),
     }
   }
 
@@ -278,27 +233,23 @@ class UserTagsStore extends ReduceStore {
       return state
     }
 
-    const tags = action.payload.tags.reduce((out, tagName) => {
+    const tags = []
+    action.payload.tags.forEach(tagName => {
       const key = this.createKey(tagName)
-      let prevData = state?.items?.[key]
+      let prevData = ownItem(state?.items, key)
       prevData = prevData && !prevData.removed ? prevData : undefined
 
-      if (
-        prevData &&
-        !prevData.removed &&
-        prevData.tagName === tagName
-      ) {
-        return out
+      if (prevData && prevData.tagName === tagName) {
+        return
       }
 
-      out[key] = {
+      tags.push([key, {
         tagName,
         tagUserNote: undefined,
         dirty: prevData ? (prevData.dirty || 2) : 1,
         removed: false,
-      }
-      return out
-    }, {})
+      }])
+    })
 
     if (isEmpty(tags)) {
       return state
@@ -306,10 +257,7 @@ class UserTagsStore extends ReduceStore {
 
     return {
       ...state,
-      items: {
-        ...state?.items,
-        ...tags,
-      },
+      items: withItems(state?.items, tags),
     }
   }
 
@@ -331,43 +279,39 @@ class UserTagsStore extends ReduceStore {
       const keys = (deleted || remove).map(item => this.createKey(item?.tagName ?? item))
       state = {
         ...state,
-        items: omit(state.items, keys)
+        items: withoutKeys(state.items, keys)
       }
     }
 
-    state = {
-      ...state,
-      items: {
-        ...state?.items,
-        ...(created || insert)?.reduce?.((out, item) => Object.assign(out, {
-          [ this.createKey(item.tagName) ]: item
-        }), {}),
-        ...(updated || update)?.reduce?.((out, item) => Object.assign(out, {
-          [ this.createKey(item.tagName) ]: item
-        }), {}),
-      },
-    }
-
-    return state
-  }
-
-  handleMarkAllAsDirty = (state) => {
-    const items = {}
-    for (const key in state.items) {
-      items[key] = {
-        ...state.items[key],
-        dirty: state.items[key]?.dirty ?? 1
-      }
-    }
+    const entries = [].concat(list(created || insert), list(updated || update))
+      .map(item => [this.createKey(item.tagName), item])
 
     return {
       ...state,
-      items,
+      items: withItems(state?.items, entries),
+    }
+  }
+
+  handleConfirmSentChanges = (state, action) => (!action.payload.changes?.userTag ? state : {
+    ...state,
+    items: confirmSent(state, action.payload.sent?.userTag, action.payload.changes.userTag, {
+      keyOf: entry => this.createKey(entry.tagName),
+      confirmed: entry => entry,
+    }).items,
+  })
+
+  handleMarkAllAsDirty = (state) => {
+    return {
+      ...state,
+      items: withItems({}, allItems(state.items).map(([key, item]) => [key, {
+        ...item,
+        dirty: item?.dirty ?? 1,
+      }])),
     }
   }
 
   handleUpdateDirtyStatus = (state, action) => {
-    let tags = action?.payload?.tags ?? []
+    const tags = action?.payload?.tags ?? []
     const from = action?.payload?.from
     const to = action?.payload?.to
 
@@ -375,24 +319,13 @@ class UserTagsStore extends ReduceStore {
       return state
     }
 
-    tags = tags.map(item => this.createKey(item))
-
-    const items = {}
-    for (const key in state.items) {
-      const dirty = state.items[key]?.dirty
-      if (dirty === from && tags.indexOf(key) !== -1) {
-        items[key] = {
-          ...state.items[key],
-          dirty: to
-        }
-      } else {
-        items[key] = state.items[key]
-      }
-    }
+    const keys = new Set(tags.map(item => this.createKey(item)))
 
     return {
       ...state,
-      items,
+      items: withItems({}, allItems(state.items).map(([key, item]) => [key, (
+        item?.dirty === from && keys.has(key) ? { ...item, dirty: to } : item
+      )])),
     }
   }
 

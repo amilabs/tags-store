@@ -60,26 +60,40 @@ describe('Start-up and other tabs: initDatabase', () => {
     expect(item).toMatchObject({ addressTags: ['S', 'A'], addressUserNote: 'server', dirty: 2 })
   })
 
-  test('mergeWithCurrent with a failing synchronisation never settles', async () => {
-    // The failed synchronisation's rejection is not handled inside the bundle
-    // (as-is). Node reports it on the runner's own process object, which the
-    // test environment's `process` is not; it is ignored there so that it
-    // does not fail the case, and the runner's listeners are put back after.
+  test('mergeWithCurrent with a failing synchronisation rejects and does not merge', async () => {
+    // initDatabase handles the failed synchronisation and rejects with it, so
+    // no rejection is left unhandled. Node would report one on the runner's
+    // own process object, which the test environment's `process` is not; the
+    // case records every such report there, asserts the record empty first,
+    // and puts the runner's listeners back after.
     const outer = name => new (require('vm').Script)(name).runInThisContext()
     const nodeProcess = outer('process')
     const listeners = nodeProcess.listeners('unhandledRejection')
+    const unhandled = []
     nodeProcess.removeAllListeners('unhandledRejection')
-    nodeProcess.on('unhandledRejection', () => {})
+    nodeProcess.on('unhandledRejection', reason => { unhandled.push(reason) })
     try {
-      const { lib, requests } = loadBundle({ service: [() => Promise.resolve(answer({}, 500))] })
+      const { lib, requests } = loadBundle({
+        storage: [['ethpuuid', '"u1"']],
+        service: [() => Promise.resolve(answer({}, 500))],
+      })
+      lib.actions.boundReplaceAddressTagsAndNote('0x1', { tags: ['A'], note: 'local' })
+      const earlier = () => Object.keys(localStorage).filter(key => key.startsWith('u1.')).sort()
+        .map(key => [key, localStorage.getItem(key)])
+      const before = earlier()
+      expect(before).toContainEqual(['u1.userAddresses', expect.any(String)])
       const settled = []
       lib.initDatabase('ns2', { ...syncOptions(), mergeWithCurrent: true })
-        .then(() => settled.push('resolved'), () => settled.push('rejected'))
+        .then(() => settled.push(['resolved']), error => settled.push(['rejected', error]))
       await jest.advanceTimersByTimeAsync(10000)
       await settle()
       await new Promise(resolve => outer('setImmediate')(resolve))
+      expect(unhandled).toStrictEqual([])
+      expect(settled).toEqual([['rejected', expect.any(Error)]])
+      expect(settled[0][1].message).toBe('Remote sync error')
       expect(requests.map(request => request.method)).toEqual(['PUT'])
-      expect(settled).toEqual([])
+      expect(lib.userAddressesStore.getItems()).toEqual([])
+      expect(earlier()).toEqual(before)
     } finally {
       nodeProcess.removeAllListeners('unhandledRejection')
       for (const listener of listeners) nodeProcess.on('unhandledRejection', listener)

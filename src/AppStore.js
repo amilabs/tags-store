@@ -37,7 +37,7 @@ class AppStore extends ReduceStore {
 
   getInitialState () {
     const state = {
-      ...localStore.store(this.key)
+      ...localStore.read(this.key)
     }
 
     if (state.showDialogHelp === undefined) {

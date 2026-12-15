@@ -13,7 +13,7 @@ import { isEmpty, get, differenceWith, difference } from './utils'
 let storageBinding
 
 export function initDatabase (namespace, options) {
-  return new Promise(resolve => {
+  return new Promise((resolve, reject) => {
     if (options) {
       syncOptions(options)
     }
@@ -45,7 +45,7 @@ export function initDatabase (namespace, options) {
         .then(() => {
           actions.boundMergeData(prevStore, true)
           resolve()
-        })
+        }, error => reject(error || new Error('Remote sync error')))
     } else {
       resolve()
     }
@@ -150,7 +150,7 @@ function bindStorage () {
     clearTimeout(lazy)
     lazy = setTimeout(() => {
       if (
-        appStore.getLastSyncedAt() < (localStore.store('app')?.lastSyncedAt ?? 1) ||
+        appStore.getLastSyncedAt() < (localStore.read('app')?.lastSyncedAt ?? 1) ||
         document.visibilityState !== 'visible'
       ) {
         actions.boundResetFromStore()

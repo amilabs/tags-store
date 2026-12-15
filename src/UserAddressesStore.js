@@ -1,10 +1,13 @@
 import ReduceStore from 'flux/lib/FluxReduceStore'
 import dispatcher from './dispatcher'
 import localStore from './localStore'
-import { isEmpty, isEqual, pick, omit, pickBy, mapValues, uniqBy, differenceBy, intersectionBy, validate, compact } from './utils'
+import { isEmpty, isEqual, pick, omit, uniqBy, differenceBy, intersectionBy, validate, compact } from './utils'
+import { changeLists } from './itemMap'
+import { confirmSent } from './confirmSent'
 import {
   ADD_ADDRESS_TAG,
   CLEAR_DATABASE,
+  CONFIRM_SENT_CHANGES,
   MARK_ALL_AS_DIRTY,
   MERGE_DATA,
   REMOVE_ADDRESS_TAG,
@@ -34,6 +37,7 @@ class UserAddressesStore extends ReduceStore {
     return {
       [ADD_ADDRESS_TAG]: this.handleAddAddressTag,
       [CLEAR_DATABASE]: this.handleClearDatabase,
+      [CONFIRM_SENT_CHANGES]: this.handleConfirmSentChanges,
       [MARK_ALL_AS_DIRTY]: this.handleMarkAllAsDirty,
       [MERGE_DATA]: this.handleMergeData,
       [REMOVE_ADDRESS_TAG]: this.handleRemoveAddressTag,
@@ -56,7 +60,7 @@ class UserAddressesStore extends ReduceStore {
     const watching = Array.isArray(item.watching) ? item.watching : []
     const watchingChannels = Array.isArray(item.watchingChannels) ? item.watchingChannels : []
 
-    if (isEmpty(watching) || isEmpty(watching)) {
+    if (isEmpty(watching) || isEmpty(watchingChannels)) {
       isWatchingDisabled = true
     }
 
@@ -77,7 +81,7 @@ class UserAddressesStore extends ReduceStore {
   }
 
   getInitialState () {
-    return localStore.store(this.key) || INITIAL_STATE
+    return localStore.readItems(this.key) ?? INITIAL_STATE
   }
 
   getStoreState () {
@@ -198,24 +202,10 @@ class UserAddressesStore extends ReduceStore {
   }
 
   getChanges (/* timestamp */) {
-    const state = this.getState()
-    const remove = Object.values(
-      mapValues(pickBy(state.items, item => item.removed), (item, address) => ({
-        address,
-      }))
-    )
-    const insert = Object.values(
-      mapValues(pickBy(state.items, item => (
-        item.dirty === 1 &&
-        !item.removed
-      )), item => this.validateValue(item))
-    )
-    const update = Object.values(
-      mapValues(pickBy(state.items, item => (
-        item.dirty === 2 &&
-        !item.removed
-      )), item => this.validateValue(item))
-    )
+    const { insert, update, remove } = changeLists(this.getState().items, {
+      entry: item => this.validateValue(item),
+      removal: (item, address) => ({ address }),
+    })
 
     if (isEmpty(remove) && isEmpty(insert) && isEmpty(update)) {
       return
@@ -657,6 +647,14 @@ class UserAddressesStore extends ReduceStore {
     return state
   }
 
+  handleConfirmSentChanges = (state, action) => (!action.payload.changes?.userAddress ? state : {
+    ...state,
+    ...confirmSent(state, action.payload.sent?.userAddress, action.payload.changes.userAddress, {
+      keyOf: entry => this.createKey(entry.address),
+      confirmed: entry => ({ ...entry, createdTime: entry.clientCreatedTime || entry.createdTime, updatedTime: entry.clientUpdatedTime || entry.updatedTime }),
+    }),
+  })
+
   handleMarkAllAsDirty = (state) => {
     const items = {}
     for (const key in state.items) {
@@ -673,7 +671,7 @@ class UserAddressesStore extends ReduceStore {
   }
 
   handleUpdateDirtyStatus = (state, action) => {
-    let addresses = action?.payload?.addresses ?? []
+    const addresses = action?.payload?.addresses ?? []
     const from = action?.payload?.from
     const to = action?.payload?.to
 
@@ -681,12 +679,12 @@ class UserAddressesStore extends ReduceStore {
       return state
     }
 
-    addresses = addresses.map(item => this.createKey(item))
+    const keys = new Set(addresses.map(item => this.createKey(item)))
 
     const items = {}
     for (const key in state.items) {
       const dirty = state.items[key]?.dirty
-      if (dirty === from && addresses.indexOf(key) !== -1) {
+      if (dirty === from && keys.has(key)) {
         items[key] = {
           ...state.items[key],
           dirty: to

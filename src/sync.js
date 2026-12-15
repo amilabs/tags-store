@@ -7,6 +7,7 @@ import userTxsStore from './UserTxsStore'
 import userTagsStore from './UserTagsStore'
 import userAddressesStore from './UserAddressesStore'
 import * as actions from './actions'
+import { marksBeyond } from './itemMap'
 
 const queue = new PQueue({
   concurrency: 1,
@@ -149,6 +150,14 @@ function remoteSyncChanges (updateAfterConflict = true) {
             return Promise.resolve()
           }
 
+          // The item maps the lists were taken from, to tell a sent item from
+          // one edited while the POST is in flight.
+          const sent = {
+            userTag: userTagsStore.getState().items,
+            userAddress: userAddressesStore.getState().items,
+            userTx: userTxsStore.getState().items,
+          }
+
           const body = JSON.stringify(cloneDeepWith(localChanges, (item) => {
             if (
               typeof item === 'object' &&
@@ -211,14 +220,27 @@ function remoteSyncChanges (updateAfterConflict = true) {
                 return Promise.reject()
               }
 
-              return response.json()
-            })
-            .then(data => (data && Object.hasOwnProperty.call(data, 'lastSyncedAt') ? data : Promise.reject()))
-            .then(({ lastSyncedAt, changes }) => {
-              lastSyncedAt = lastSyncedAt || 1
-              actions.boundSyncChanges(localChanges)
-              actions.boundSyncChanges(changes)
-              actions.boundUpdateLastSyncTime(lastSyncedAt)
+              // A repeat above settles the synchronisation itself; only a
+              // direct answer is checked and applied here.
+              return Promise.resolve(response.json())
+                .then(data => (data && Object.hasOwnProperty.call(data, 'lastSyncedAt') ? data : Promise.reject()))
+                .then(({ lastSyncedAt, changes }) => {
+                  lastSyncedAt = lastSyncedAt || 1
+                  actions.boundConfirmSentChanges(localChanges, sent)
+                  actions.boundSyncChanges(changes)
+                  actions.boundUpdateLastSyncTime(lastSyncedAt)
+                  // Only a change this POST did not carry schedules another
+                  // synchronisation: a sent item the answer could not confirm
+                  // waits for the next one, as before, instead of looping.
+                  const changedWhileSending = [
+                    [userTxsStore, sent.userTx],
+                    [userTagsStore, sent.userTag],
+                    [userAddressesStore, sent.userAddress],
+                  ].some(([store, items]) => store.getChanges() && marksBeyond(store.getState().items, items))
+                  if (changedWhileSending) {
+                    syncChanges()
+                  }
+                })
             })
         })
     })

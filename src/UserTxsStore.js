@@ -1,10 +1,13 @@
 import ReduceStore from 'flux/lib/FluxReduceStore'
 import dispatcher from './dispatcher'
 import localStore from './localStore'
-import { isEmpty, isEqual, pick, omit, pickBy, mapValues, uniqBy, differenceBy, intersectionBy, validate } from './utils'
+import { isEmpty, isEqual, pick, omit, uniqBy, differenceBy, intersectionBy, validate } from './utils'
+import { changeLists } from './itemMap'
+import { confirmSent } from './confirmSent'
 import {
   ADD_TX_TAG,
   CLEAR_DATABASE,
+  CONFIRM_SENT_CHANGES,
   MARK_ALL_AS_DIRTY,
   MERGE_DATA,
   REMOVE_TX_TAG,
@@ -34,6 +37,7 @@ class UserTxsStore extends ReduceStore {
     return {
       [ADD_TX_TAG]: this.handleAddTxTag,
       [CLEAR_DATABASE]: this.handleClearDatabase,
+      [CONFIRM_SENT_CHANGES]: this.handleConfirmSentChanges,
       [MARK_ALL_AS_DIRTY]: this.handleMarkAllAsDirty,
       [MERGE_DATA]: this.handleMergeData,
       [REMOVE_TX_TAG]: this.handleRemoveTxTag,
@@ -66,7 +70,7 @@ class UserTxsStore extends ReduceStore {
   }
 
   getInitialState () {
-    return localStore.store(this.key) || INITIAL_STATE
+    return localStore.readItems(this.key) ?? INITIAL_STATE
   }
 
   getStoreState () {
@@ -167,24 +171,10 @@ class UserTxsStore extends ReduceStore {
   }
 
   getChanges () {
-    const state = this.getState()
-    const remove = Object.values(
-      mapValues(pickBy(state.items, item => item.removed), (item, txHash) => ({
-        txHash,
-      }))
-    )
-    const insert = Object.values(
-      mapValues(pickBy(state.items, item => (
-        item.dirty === 1 &&
-        !item.removed
-      )), item => this.validateValue(item))
-    )
-    const update = Object.values(
-      mapValues(pickBy(state.items, item => (
-        item.dirty === 2 &&
-        !item.removed
-      )), item => this.validateValue(item))
-    )
+    const { insert, update, remove } = changeLists(this.getState().items, {
+      entry: item => this.validateValue(item),
+      removal: (item, txHash) => ({ txHash }),
+    })
 
     if (isEmpty(remove) && isEmpty(insert) && isEmpty(update)) {
       return
@@ -616,6 +606,14 @@ class UserTxsStore extends ReduceStore {
     }
   }
 
+  handleConfirmSentChanges = (state, action) => (!action.payload.changes?.userTx ? state : {
+    ...state,
+    ...confirmSent(state, action.payload.sent?.userTx, action.payload.changes.userTx, {
+      keyOf: entry => this.createKey(entry.txHash),
+      confirmed: entry => ({ ...entry, createdTime: entry.clientCreatedTime || entry.createdTime, updatedTime: entry.clientUpdatedTime || entry.updatedTime }),
+    }),
+  })
+
   handleMarkAllAsDirty = (state) => {
     const items = {}
     for (const key in state.items) {
@@ -632,7 +630,7 @@ class UserTxsStore extends ReduceStore {
   }
 
   handleUpdateDirtyStatus = (state, action) => {
-    let txs = action?.payload?.txs ?? []
+    const txs = action?.payload?.txs ?? []
     const from = action?.payload?.from
     const to = action?.payload?.to
 
@@ -640,12 +638,12 @@ class UserTxsStore extends ReduceStore {
       return state
     }
 
-    txs = txs.map(item => this.createKey(item))
+    const keys = new Set(txs.map(item => this.createKey(item)))
 
     const items = {}
     for (const key in state.items) {
       const dirty = state.items[key]?.dirty
-      if (dirty === from && txs.indexOf(key) !== -1) {
+      if (dirty === from && keys.has(key)) {
         items[key] = {
           ...state.items[key],
           dirty: to

@@ -37,15 +37,16 @@ describe('The browser identity and the storage layout', () => {
     ['userAddresses', 'userAddressesStore'],
     ['userTags', 'userTagsStore'],
     ['userTxs', 'userTxsStore'],
-  ])('a %s key that is not JSON becomes the store state as a string', (key, store) => {
+  ])('a %s key that is not JSON starts the store from {items: {}}', (key, store) => {
     const { lib } = loadBundle({ storage: [['ethpuuid', '"u1"'], [`u1.${key}`, 'notjson']] })
-    expect(lib[store].getState()).toBe('notjson')
+    expect(lib[store].getStoreState()).toEqual({ items: {} })
+    expect(localStorage.getItem(`u1.${key}`)).toBe('notjson')
   })
 
-  test('an app key that is not JSON spreads its characters into the state', () => {
+  test('app holding text that is not JSON starts from its defaults', () => {
     const { lib } = loadBundle({ storage: [['ethpuuid', '"u1"'], ['u1.app', 'notjson']] })
+    expect(lib.appStore.getState()).not.toHaveProperty('0')
     expect(lib.appStore.getState()).toEqual({
-      0: 'n', 1: 'o', 2: 't', 3: 'j', 4: 's', 5: 'o', 6: 'n',
       showDialogHelp: true,
       pushChanges: true,
       lastSyncedAt: 1,
@@ -55,10 +56,31 @@ describe('The browser identity and the storage layout', () => {
     })
   })
 
-  test('a userInfo key that is not JSON makes loading throw', () => {
+  test('userInfo holding text that is not JSON loads', () => {
     const load = () => loadBundle({ storage: [['ethpuuid', '"u1"'], ['u1.userInfo', 'notjson']] })
-    expect(load).toThrow(TypeError)
-    expect(load).toThrow("Cannot create property 'dateCreated' on string 'notjson'")
+    expect(load).not.toThrow()
+    const state = load().lib.userInfoStore.getState()
+    expect(Object.keys(state)).toEqual(['dateCreated'])
+    expect(typeof state.dateCreated).toBe('number')
+  })
+
+  test('JSON of the wrong shape counts as absent', () => {
+    for (const value of ['[1,2]', '{"items":"x"}']) {
+      const { lib } = loadBundle({ storage: [['ethpuuid', '"u1"'], ['u1.userTags', value]] })
+      expect(lib.userTagsStore.getStoreState()).toEqual({ items: {} })
+    }
+    const { lib } = loadBundle({ storage: [['ethpuuid', '"u1"'], ['u1.userInfo', '42']] })
+    const state = lib.userInfoStore.getState()
+    expect(Object.keys(state)).toEqual(['dateCreated'])
+    expect(typeof state.dateCreated).toBe('number')
+  })
+
+  test('a damaged value is replaced by the next write', () => {
+    const { lib } = loadBundle({ storage: [['ethpuuid', '"u1"'], ['u1.userInfo', 'notjson']] })
+    lib.actions.boundUpdateUserName('Ann')
+    expect(stored('u1.userInfo')).toMatchObject({ userName: 'Ann' })
+    const again = loadBundle({ storage: entries() })
+    expect(again.lib.userInfoStore.getState().userName).toBe('Ann')
   })
 
   test('switch keeps the old namespace, reset clears it, clear empties the current one', () => {

@@ -142,33 +142,33 @@ describe('Failures of a synchronisation: the POST', () => {
       expect(lib.appStore.getLastSyncCall()).toBe(1000)
     })
 
-  test('POST 409 then a successful repeat: data applied, lastSyncedAt moved, still Remote sync error', async () => {
+  test('POST 409 then a successful repeat: data applied, lastSyncedAt moved, the synchronisation succeeds', async () => {
     const conflict = status(409, { info: { collection: 'userAddress', shouldNotExists: ['0xabc'] } })
     const { lib, requests, syncEvents } = await load([put(), get(), conflict, put(), get(), get(9)])
     lib.actions.boundAddAddressTag('0xAbC', 'T')
-    expect(await run(lib)).toEqual({ rejected: undefined })
+    expect(await run(lib)).toStrictEqual({ resolved: undefined })
     expect(methods(requests)).toEqual(['PUT', 'GET', 'POST', 'PUT', 'GET', 'POST'])
     expect(body(requests[5]).userAddress.update).toEqual([expect.objectContaining({ address: '0xAbC' })])
     expect(lib.appStore.getLastSyncedAt()).toBe(9)
     expect(lib.userAddressesStore.getState().items['0xabc']).not.toHaveProperty('dirty')
-    expect(syncEvents).toEqual(remoteError)
+    expect(syncEvents).toEqual([[null, true], [null, false]])
     expect(lib.appStore.getLastSyncCall()).toBe(1000)
   })
 
-  test('POST 412: stores cleared, the repeat GETs from 1 and sends no POST, Remote sync error', async () => {
+  test('POST 412: stores cleared, the repeat GETs from 1 and sends no POST, the synchronisation succeeds', async () => {
     const storage = [
       ['ethpuuid', '"u1"'],
       ['u1.userAddresses', JSON.stringify({ items: { '0x9': { address: '0x9', addressTags: ['S'] } } })],
     ]
     const { lib, requests, syncEvents } = await load([put(), get(6), status(412)], storage)
     lib.actions.boundAddAddressTag('0x1', 'A')
-    expect(await run(lib)).toEqual({ rejected: undefined })
+    expect(await run(lib)).toStrictEqual({ resolved: undefined })
     expect(methods(requests)).toEqual(['PUT', 'GET', 'POST', 'PUT', 'GET'])
     expect(requests[4].url).toBe('https://tags.test/sync/U1/1')
     expect(lib.userAddressesStore.getState().items).toEqual({})
     expect(lib.userTagsStore.getState().items).toEqual({})
     expect(lib.userTxsStore.getState().items).toEqual({})
-    expect(syncEvents).toEqual(remoteError)
+    expect(syncEvents[syncEvents.length - 1]).toEqual([null, false])
     expect(lib.appStore.getLastSyncCall()).toBe(1000)
   })
 
